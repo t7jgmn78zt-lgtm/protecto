@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Práctico">
+<title>Práctico</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; background: #f2f2f7; color: #111; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .tanda-titulo { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 17px; margin-bottom: 8px; }
+  .barco { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid #eee; font-size: 16px; }
+  .barco small { color: #666; display: block; }
+  .horas { font-weight: 600; white-space: nowrap; }
+  .total { margin-top: 8px; font-weight: 700; text-align: right; }
+  input { width: 100%; font-size: 17px; padding: 10px; margin: 4px 0; border: 1px solid #ccc; border-radius: 10px; }
+  .fila { display: flex; gap: 8px; }
+  .fila > div { flex: 1; }
+  label { font-size: 13px; color: #555; }
+  button { font-size: 17px; padding: 12px; border: 0; border-radius: 10px; background: #007aff; color: #fff; width: 100%; margin-top: 8px; }
+  button.gris { background: #8e8e93; }
+  button.rojo { background: #ff3b30; }
+  button.mini { width: auto; padding: 6px 10px; font-size: 14px; margin: 0; }
+  .totaldia { font-size: 19px; font-weight: 700; text-align: center; }
+</style>
+</head>
+<body>
+<h1>⚓ Práctico</h1>
+
+<div class="card">
+  <label>Nombre del barco</label>
+  <input id="nombre" placeholder="Volcán de Tinamar" autocapitalize="words">
+  <div class="fila">
+    <div><label>Subo a las</label><input id="entrada" type="time"></div>
+    <div><label>Bajo a las</label><input id="salida" type="time"></div>
+  </div>
+  <button onclick="anadir()">Añadir barco</button>
+  <button class="gris" onclick="cerrarTanda()">Cerrar tanda y empezar otra</button>
+</div>
+
+<div id="lista"></div>
+
+<div class="card">
+  <div class="totaldia" id="totaldia"></div>
+  <button onclick="copiar()">Copiar todo</button>
+  <button class="rojo" onclick="borrarTodo()">Borrar el día</button>
+</div>
+
+<script>
+let tandas = JSON.parse(localStorage.getItem('tandas') || '[[]]');
+
+function guardar() { localStorage.setItem('tandas', JSON.stringify(tandas)); }
+
+function minutos(e, s) {
+  const [h1, m1] = e.split(':').map(Number);
+  const [h2, m2] = s.split(':').map(Number);
+  let d = (h2 * 60 + m2) - (h1 * 60 + m1);
+  if (d < 0) d += 1440;
+  return d;
+}
+
+function fmt(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h + ' h ' + String(m).padStart(2, '0') + ' min';
+}
+
+function anadir() {
+  const nombre = document.getElementById('nombre').value.trim();
+  const entrada = document.getElementById('entrada').value;
+  const salida = document.getElementById('salida').value;
+  if (!nombre || !entrada || !salida) { alert('Faltan datos'); return; }
+  tandas[tandas.length - 1].push({ nombre, entrada, salida });
+  document.getElementById('nombre').value = '';
+  document.getElementById('entrada').value = '';
+  document.getElementById('salida').value = '';
+  guardar(); pintar();
+}
+
+function cerrarTanda() {
+  if (tandas[tandas.length - 1].length === 0) return;
+  tandas.push([]);
+  guardar(); pintar();
+}
+
+function quitar(t, i) {
+  tandas[t].splice(i, 1);
+  if (tandas.length > 1 && tandas[t].length === 0 && t !== tandas.length - 1) tandas.splice(t, 1);
+  guardar(); pintar();
+}
+
+function borrarTodo() {
+  if (confirm('¿Borrar todo el día?')) { tandas = [[]]; guardar(); pintar(); }
+}
+
+function totalTanda(t) {
+  return t.reduce((s, b) => s + minutos(b.entrada, b.salida), 0);
+}
+
+function pintar() {
+  let html = '', totalDia = 0, n = 0;
+  tandas.forEach((t, ti) => {
+    if (t.length === 0) return;
+    n++;
+    const tt = totalTanda(t);
+    totalDia += tt;
+    html += '<div class="card"><div class="tanda-titulo"><span>Tanda ' + n + '</span><span>' + fmt(tt) + '</span></div>';
+    t.forEach((b, bi) => {
+      html += '<div class="barco"><div>' + b.nombre + '<small>' + b.entrada + ' a ' + b.salida + '</small></div>' +
+              '<div><span class="horas">' + fmt(minutos(b.entrada, b.salida)) + '</span> ' +
+              '<button class="mini rojo" onclick="quitar(' + ti + ',' + bi + ')">x</button></div></div>';
+    });
+    html += '</div>';
+  });
+  document.getElementById('lista').innerHTML = html;
+  document.getElementById('totaldia').textContent = 'Total del día: ' + fmt(totalDia);
+}
+
+function copiar() {
+  let txt = '', totalDia = 0, n = 0;
+  tandas.forEach(t => {
+    if (t.length === 0) return;
+    n++;
+    const tt = totalTanda(t);
+    totalDia += tt;
+    txt += 'Tanda ' + n + ' (' + fmt(tt) + ')\n';
+    t.forEach(b => {
+      txt += '- ' + b.nombre + ': ' + b.entrada + ' a ' + b.salida + ' (' + fmt(minutos(b.entrada, b.salida)) + ')\n';
+    });
+    txt += '\n';
+  });
+  txt += 'Total del día: ' + fmt(totalDia);
+  navigator.clipboard.writeText(txt).then(() => alert('Copiado'));
+}
+
+pintar();
+</script>
+</body>
+</html>
